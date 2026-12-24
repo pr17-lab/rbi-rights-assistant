@@ -101,7 +101,7 @@ EXPECTED_LOCATORS = {
     "cards_2026-10-01": numbers(1, 97),
     "cards_2025-11-28": numbers(1, 97),
     "conduct_2026-10-01": numbers(1, 467, ["86A", "86B", "121A", "121B", "121C", "121D"]),
-    "conduct_2026-07-01": numbers(1, 467, ["86A", "86B", "121A", "121B", "121C", "121D"]),
+    "conduct_2025-11-28": numbers(1, 467),
     "kyc_2026-11-27": numbers(1, 83),
     "kyc_2026-10-01": numbers(1, 83),
     "ombudsman-scheme_2026-07-01": numbers(1, 20) + [f"annexA-{n}" for n in range(1, 8)],
@@ -211,7 +211,8 @@ def test_9_white_background_boxes_are_not_tables(path, page_numbers):
             assert find_tables(pdf.pages[number - 1]) == [], number
 
 
-# 10: golden checks G1-G26 from the Part A inspection (section 6), exactly as written.
+# 10: golden checks G1-G26 from the Part A inspection (section 6), exactly as written,
+# and G27-G29 from the inspection of the November 2025 Conduct PDF.
 GOLDEN = [
     # G1, p.2
     ("G1", "cards_2025-11-28", "1", "1. These Directions shall be called the Reserve Bank", "and Debit Cards: Issuance and Conduct) Directions, 2025.", [], []),
@@ -265,6 +266,12 @@ GOLDEN = [
     ("G25", "internal-ombudsman_2026-01-14", "16", "(1) The bank shall, within five working days of appointment", "the month following the quarter to which it relates to.", ["8. Date of intimation to the Reserve Bank", "15th day"], []),
     # G26, p.14
     ("G26", "internal-ombudsman_2026-01-14", "17", "(1) With the issue of these Directions, the Master Direction", "shall be deemed to have been made under these Directions.", [], ["Neena Rohit Jain"]),
+    # G27, p.37
+    ("G27", "conduct_2025-11-28", "86", "86. The Basic Savings Bank Deposit (BSBD) Account is", "ATM withdrawals (5) ATM Card or ATM-cum-Debit Card.", [], []),
+    # G28, p.37
+    ("G28", "conduct_2025-11-28", "88", "88. A bank is free to provide additional value-added", "prescribed minimum services are provided free of charge.", [], []),
+    # G29, p.77
+    ("G29", "conduct_2025-11-28", "281", "281. The current instructions in respect of settlement of", "the revised directions are implemented by the bank.", [], []),
 ]
 
 
@@ -392,3 +399,16 @@ def test_18_old_kyc_68_is_outdated_and_current_kyc_68_is_new():
     assert [(row["status"], row["old_locator"]) for row in current] == [("new", "")]
     outdated = [row for row in rows if row["status"] in ("changed", "removed")]
     assert old[0] in outdated
+
+
+# 19
+def test_19_old_conduct_86_to_92_are_all_outdated():
+    """Footnote 13 in the current Conduct PDF (page 37): RBI replaced
+    paragraphs 86 to 92 with effect from April 1, 2026."""
+    old = {
+        row["old_locator"]: row["status"]
+        for row in read_version_changes()
+        if row["doc"] == "conduct" and row["old_version"] == "2025-11-28"
+    }
+    for number in range(86, 93):
+        assert old.get(str(number)) in ("changed", "removed"), number

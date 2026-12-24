@@ -81,7 +81,7 @@ DOCUMENTS = [
     CARDS,
     document("previous/cards_2025-11-28.pdf", "cards", "superseded", table_style="scenarios"),
     document("current/conduct_2026-10-01.pdf", "conduct", "current"),
-    document("previous/conduct_2026-07-01.pdf", "conduct", "superseded"),
+    document("previous/conduct_2025-11-28.pdf", "conduct", "superseded"),
     document("current/kyc_2026-11-27.pdf", "kyc", "current"),
     document("previous/kyc_2026-10-01.pdf", "kyc", "superseded"),
     OMBUDSMAN_2026,
