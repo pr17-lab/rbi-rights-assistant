@@ -2,7 +2,8 @@
 paragraph (D-008). Works on full, unsplit paragraphs: the parts of each
 paragraph joined back together.
 
-Run from the repo root (after ingest.extract):  python -m ingest.diff --report FILE
+Run from the repo root (after ingest.extract):  python -m ingest.diff
+This writes data/version_changes.csv. Add --report FILE for a readable report.
 
 Order of matching:
 1. exact text after normalising (finds unchanged paragraphs, and renumbered ones)
@@ -26,6 +27,8 @@ from ingest.pages import CELL_SEPARATOR, COLUMNS_LABEL, squash
 
 DIFFED_DOCS = ["cards", "conduct", "kyc"]
 REPLACED = ROOT / "data/replaced_paragraphs.csv"
+VERSION_CHANGES = ROOT / "data/version_changes.csv"
+VERSION_COLUMNS = ["doc", "old_version", "new_version", "old_locator", "new_locator", "status"]
 CARDS_FOOTNOTED = ["8", "12", "22", "36", "45", "50", "58", "67", "68", "83"]
 SAME_CHARACTER = {"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "−": "-"}
 
@@ -148,6 +151,14 @@ def diff_all(stored):
     return {"pairs": pairs, "counts": counts, "cards_footnote_check": cards_check}
 
 
+def write_version_changes(pairs):
+    """One row per pair, in order. A missing locator (None) is written as an empty field."""
+    with open(VERSION_CHANGES, "w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, VERSION_COLUMNS, extrasaction="ignore", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(pairs)
+
+
 # ---------- Report ----------
 
 
@@ -249,5 +260,6 @@ if __name__ == "__main__":
     result = diff_all(read_stored())
     for doc, counts in result["counts"].items():
         print(doc, dict(counts))
+    write_version_changes(result["pairs"])
     if "--report" in sys.argv:
         write_report(result, sys.argv[sys.argv.index("--report") + 1])

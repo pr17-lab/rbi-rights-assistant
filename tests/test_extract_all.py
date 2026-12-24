@@ -9,12 +9,24 @@ import pdfplumber
 import pytest
 
 from ingest.diff import diff_all, normalise
-from ingest.extract import BUCKETS, DOCUMENTS, MAX_TOKENS, ROOT, count_tokens, extract_all, output_path, paragraph_text
+from ingest.extract import (
+    BUCKETS,
+    DOCUMENTS,
+    MAX_TOKENS,
+    ROOT,
+    count_tokens,
+    extract,
+    extract_all,
+    output_path,
+    paragraph_text,
+)
 from ingest.pages import CELL_SEPARATOR, COLUMNS_LABEL, find_tables, squash
 
 FIXTURES = ROOT / "tests/fixtures"
 STEMS = [config["pdf"].stem for config in DOCUMENTS]
 CARDS_FOOTNOTED = ["8", "12", "22", "36", "45", "50", "58", "67", "68", "83"]
+VERSION_CHANGES = ROOT / "data/version_changes.csv"
+VERSION_COLUMNS = ["doc", "old_version", "new_version", "old_locator", "new_locator", "status"]
 
 
 def read_jsonl(path):
@@ -318,3 +330,65 @@ def test_12_each_footnoted_cards_paragraph_is_changed_or_explained(diff):
 def test_13_kyc_68_is_removed_and_new_never_changed(diff):
     kyc_68 = [pair for pair in diff["pairs"] if pair["doc"] == "kyc" and "68" in (pair["old_locator"], pair["new_locator"])]
     assert sorted(pair["status"] for pair in kyc_68) == ["new", "removed"]
+
+
+# 14
+def test_14_a_scenario_starts_on_the_page_of_its_title_row(stored):
+    """In the previous Cards PDF the "Scenario 2" title row is at the bottom of
+    page 16 and the rest of the scenario is on page 17."""
+    config = next(config for config in DOCUMENTS if config["pdf"].stem == "cards_2025-11-28")
+    with pdfplumber.open(config["pdf"]) as pdf:
+        assert "Scenario2" in squash(pdf.pages[15].extract_text())
+        assert "Scenario2" not in squash(pdf.pages[16].extract_text())
+    for chunks in (extract(**config)["chunks"], stored["cards_2025-11-28"]):
+        pages = {chunk["chunk_id"]: (chunk["page_start"], chunk["page_end"]) for chunk in chunks}
+        assert pages["cards_2025-11-28_p31_1"] == (16, 16)
+        assert pages["cards_2025-11-28_p31_2"] == (16, 18)
+
+
+# 15
+def test_15_table_labels_are_ignored_but_amounts_are_not():
+    plain = "68. Maximum liability\nType of account Amount\nBSBD accounts 5,000"
+    labelled = "68. Maximum liability\nColumns: Type of account | Amount\nBSBD accounts | 5,000"
+    assert normalise(labelled) == normalise(plain)
+    assert normalise(labelled.replace("5,000", "10,000")) != normalise(labelled)
+
+
+def read_version_changes():
+    with open(VERSION_CHANGES, encoding="utf-8", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+# 16
+def test_16_stored_version_changes_equal_a_fresh_diff(diff):
+    expected = [{column: pair[column] or "" for column in VERSION_COLUMNS} for pair in diff["pairs"]]
+    assert read_version_changes() == expected
+    content = VERSION_CHANGES.read_bytes()
+    assert content.startswith((",".join(VERSION_COLUMNS) + "\n").encode())
+    assert b"\r" not in content
+
+
+# 17
+def test_17_every_superseded_paragraph_has_exactly_one_version_row(stored):
+    superseded = {
+        (chunk["doc"], chunk["version_date"], chunk["locator"])
+        for chunks in stored.values()
+        for chunk in chunks
+        if chunk["status"] == "superseded"
+    }
+    assert superseded
+    rows = Counter(
+        (row["doc"], row["old_version"], row["old_locator"]) for row in read_version_changes() if row["old_locator"]
+    )
+    assert rows == Counter(superseded)
+
+
+# 18
+def test_18_old_kyc_68_is_outdated_and_current_kyc_68_is_new():
+    rows = [row for row in read_version_changes() if row["doc"] == "kyc"]
+    old = [row for row in rows if row["old_locator"] == "68"]
+    current = [row for row in rows if row["new_locator"] == "68"]
+    assert [(row["status"], row["new_locator"]) for row in old] == [("removed", "")]
+    assert [(row["status"], row["old_locator"]) for row in current] == [("new", "")]
+    outdated = [row for row in rows if row["status"] in ("changed", "removed")]
+    assert old[0] in outdated

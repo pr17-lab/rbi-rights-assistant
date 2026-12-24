@@ -231,6 +231,8 @@ def add_line(paragraph, item, previous):
     if not paragraph["segments"] or starts_segment(item, previous):
         paragraph["segments"].append({"lines": [], "table": item["kind"] == "table", "source": [], "added": Counter()})
     segment = paragraph["segments"][-1]
+    # A scenario's title row can be printed on the page before its cells.
+    segment.setdefault("page_start", min(item.get("source_by_page", [item["page"]])))
     segment["lines"].append((item["text"], item["page"]))
     segment["source"].append(item["source"])
     segment["added"].update(item.get("added", Counter()))
@@ -392,7 +394,7 @@ def to_piece(segment):
     pages = [page for _, page in segment["lines"]]
     return {
         "text": separate_bullets(join_lines([text for text, _ in segment["lines"]])),
-        "page_start": pages[0],
+        "page_start": segment.get("page_start", pages[0]),
         "page_end": pages[-1],
         "table": segment["table"],
     }
