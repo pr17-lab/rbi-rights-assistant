@@ -32,6 +32,7 @@ def loaded():
     return stored_rows()
 
 
+@pytest.mark.load
 @needs_database
 def test_row_counts_by_status(loaded):
     with connect() as connection:
@@ -40,6 +41,7 @@ def test_row_counts_by_status(loaded):
     assert counts == {"current": 775, "in_force_for_older_cases": 26, "superseded": 705}
 
 
+@pytest.mark.load
 @needs_database
 def test_stored_text_equals_the_files(loaded):
     columns = ("chunk_id", "text", "embed_text", "status")
@@ -48,6 +50,7 @@ def test_stored_text_equals_the_files(loaded):
     assert sorted(rows) == sorted(tuple(chunk[column] for column in columns) for chunk in read_chunks())
 
 
+@pytest.mark.load
 @needs_database
 def test_every_field_is_a_column_and_only_keyword_search_has_an_index(loaded):
     with connect() as connection:
@@ -71,6 +74,7 @@ def test_every_field_is_a_column_and_only_keyword_search_has_an_index(loaded):
     assert indexes == {"btree": 1, "gin": 1}
 
 
+@pytest.mark.load
 @needs_database
 def test_embeddings_are_made_from_embed_text_with_no_prefix(loaded):
     chunk = read_chunks()[0]
@@ -82,12 +86,14 @@ def test_embeddings_are_made_from_embed_text_with_no_prefix(loaded):
     assert distance < 0.0001
 
 
+@pytest.mark.load
 @needs_database
 def test_loading_twice_gives_the_same_rows(loaded):
     load()
     assert stored_rows() == loaded
 
 
+@pytest.mark.load
 @needs_database
 def test_a_failed_load_leaves_the_old_rows(loaded):
     before = stored_rows()
