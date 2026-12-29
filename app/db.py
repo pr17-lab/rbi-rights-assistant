@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from threading import Lock
 
 import psycopg
 from dotenv import load_dotenv
@@ -10,6 +11,9 @@ ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 # The live app's one open connection. Opened on first use.
 _shared = None
+
+# Held for the whole of with_connection, so one request can't close another's new connection.
+_lock = Lock()
 
 
 def connect():
@@ -51,22 +55,24 @@ def is_dropped(connection, error):
 def with_connection(work):
     """Run work(connection) on the shared connection. Try once more if the connection was dropped.
 
-    The work can run twice, so it must only read.
+    The work can run twice, so it must only read. One request at a time: the work must
+    not call with_connection itself.
     """
-    connection = shared_connection()
-    try:
-        return work(connection)
-    except psycopg.OperationalError as error:
-        if not is_dropped(connection, error):
-            raise
+    with _lock:
+        connection = shared_connection()
+        try:
+            return work(connection)
+        except psycopg.OperationalError as error:
+            if not is_dropped(connection, error):
+                raise
 
-    close_shared_connection()
-    connection = shared_connection()
-    try:
-        return work(connection)
-    except psycopg.OperationalError as error:
-        if not is_dropped(connection, error):
-            raise
         close_shared_connection()
-        # The same rule as in connect(): psycopg's own message is not shown.
-        raise ConnectionError(f"Lost the database connection ({type(error).__name__})") from None
+        connection = shared_connection()
+        try:
+            return work(connection)
+        except psycopg.OperationalError as error:
+            if not is_dropped(connection, error):
+                raise
+            close_shared_connection()
+            # The same rule as in connect(): psycopg's own message is not shown.
+            raise ConnectionError(f"Lost the database connection ({type(error).__name__})") from None

@@ -1,5 +1,9 @@
 """Checks on the shared connection, with fakes. No database is used."""
 
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, BrokenBarrierError
+
 import psycopg
 import pytest
 
@@ -99,3 +103,45 @@ def test_other_errors_are_not_retried(opened, kind):
     assert len(calls) == 1
     assert len(opened) == 1
     assert with_connection(lambda connection: connection) is opened[0]
+
+
+def test_two_requests_on_a_dropped_connection_open_only_one_new_one(opened, monkeypatch):
+    with_connection(lambda connection: connection)
+    quick_connect = db.connect
+
+    def slow_connect():
+        time.sleep(0.05)
+        return quick_connect()
+
+    monkeypatch.setattr(db, "connect", slow_connect)
+    both_inside = Barrier(2)
+
+    def work(connection):
+        if connection is opened[0]:
+            # Without a lock both threads meet here. With the lock the first one waits in vain.
+            try:
+                both_inside.wait(timeout=0.5)
+            except BrokenBarrierError:
+                pass
+            drop(connection)
+        time.sleep(0.05)
+        if connection.closed:
+            drop(connection)
+        return "answer"
+
+    with ThreadPoolExecutor(max_workers=2) as threads:
+        requests = [threads.submit(with_connection, work) for _ in range(2)]
+        answers = [request.result(timeout=10) for request in requests]
+
+    assert answers == ["answer", "answer"]
+    assert len(opened) == 2
+    assert not opened[1].closed
+
+
+def test_the_lock_is_released_after_an_error(opened):
+    def work(connection):
+        raise ValueError("other error")
+
+    with pytest.raises(ValueError):
+        with_connection(work)
+    assert not db._lock.locked()
