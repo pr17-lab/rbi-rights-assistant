@@ -38,8 +38,8 @@ LIMIT %s
 
 @lru_cache(maxsize=1)
 def load_model():
-    """The embedding model, loaded once."""
-    return TextEmbedding(EMBED_MODEL)
+    """The embedding model, loaded once. One thread keeps memory low on the small live server."""
+    return TextEmbedding(EMBED_MODEL, threads=1)
 
 
 def embed_question(question, use_prefix=True):
@@ -84,7 +84,7 @@ def one_per_paragraph(ranked_chunks):
     return list(results.values())
 
 
-def search(connection, question, mode="hybrid", use_prefix=True):
+def search(connection, question, mode="meaning", use_prefix=True):
     """Ranked results, one per paragraph. The mode is meaning, keyword or hybrid."""
     if mode not in ("meaning", "keyword", "hybrid"):
         raise ValueError(f"Unknown search mode: {mode}")

@@ -11,7 +11,16 @@ from dotenv import load_dotenv
 
 from app import search as search_module
 from app.db import connect
-from app.search import embed_question, fuse, keyword_search, meaning_search, one_per_paragraph, search
+from app.search import (
+    MEANING_QUERY,
+    embed_question,
+    fuse,
+    keyword_search,
+    meaning_search,
+    one_per_paragraph,
+    run_query,
+    search,
+)
 from ingest.extract import EMBED_MODEL, ROOT
 from ingest.load import embed, read_chunks
 
@@ -91,6 +100,14 @@ def test_an_unknown_mode_is_an_error():
         search(None, "late fee", mode="other")
 
 
+def test_the_model_runs_on_one_thread(monkeypatch):
+    calls = []
+    monkeypatch.setattr(search_module, "TextEmbedding", lambda *names, **options: calls.append((names, options)))
+    # __wrapped__ skips the cache, so the real model stays loaded for the other tests.
+    search_module.load_model.__wrapped__()
+    assert calls == [((EMBED_MODEL,), {"threads": 1})]
+
+
 # With the database
 
 
@@ -128,11 +145,28 @@ def test_ranks_come_from_the_two_lists(connection, dev_questions):
     keyword = [found["chunk_id"] for found in keyword_search(connection, question)]
     assert len(meaning) == 20
     assert len(keyword) <= 20
-    for result in search(connection, question):
+    for result in search(connection, question, mode="hybrid"):
         for ids, name in ((meaning, "meaning_rank"), (keyword, "keyword_rank")):
             chunk_id = result["chunk_id"]
             expected = ids.index(chunk_id) + 1 if chunk_id in ids else None
             assert result[name] == expected, name
+
+
+@needs_database
+def test_the_default_is_meaning_search_with_no_keyword_query(connection, dev_questions, monkeypatch):
+    queries = []
+
+    def recorded_query(connection, query, value):
+        queries.append(query)
+        return run_query(connection, query, value)
+
+    monkeypatch.setattr(search_module, "run_query", recorded_query)
+    for question in dev_questions[:5]:
+        queries.clear()
+        default = search(connection, question)
+        assert queries == [MEANING_QUERY]
+        same = default == search(connection, question, mode="meaning")
+        assert same
 
 
 @needs_database
