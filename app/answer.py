@@ -154,6 +154,8 @@ def answer_question(question, call_llm=call_gemini):
     reply = call_llm(INSTRUCTIONS, build_prompt(question, sources))
     return {
         **check_reply(reply["text"], sources),
+        # In label order: the first is S1.
+        "sources_shown": [source["para_ref"] for source in sources],
         "model": reply["model"],
         "instructions_version": INSTRUCTIONS_VERSION,
         "input_tokens": reply["input_tokens"],

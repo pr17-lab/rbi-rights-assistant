@@ -86,6 +86,7 @@ def test_labels_become_paragraph_ids_without_repeats():
             },
         ],
         "fail_reason": None,
+        "sources_shown": ["library:1", "library:2", "library:3"],
         "model": "fake-model",
         "instructions_version": INSTRUCTIONS_VERSION,
         "input_tokens": 100,
