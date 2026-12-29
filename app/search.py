@@ -21,6 +21,7 @@ LIMIT %s
 
 # The question's own stemmed words, joined with OR. With no words left the query is
 # NULL, which matches nothing.
+# The 2 divides the score by the text's length, so long paragraphs don't win just by being long.
 KEYWORD_QUERY = """
 WITH question AS (
     SELECT string_agg(quote_literal(word), ' | ')::tsquery AS query
@@ -30,7 +31,7 @@ SELECT chunk_id, para_ref, status, version_date::text, text
 FROM chunks, question
 WHERE status IN ('current', 'in_force_for_older_cases')
   AND search_vector @@ query
-ORDER BY ts_rank_cd(search_vector, query) DESC, chunk_id
+ORDER BY ts_rank_cd(search_vector, query, 2) DESC, chunk_id
 LIMIT %s
 """
 

@@ -162,3 +162,25 @@ def test_the_same_question_gives_the_same_order(connection, dev_questions):
             first = [result["chunk_id"] for result in search(connection, question, mode=mode)]
             second = [result["chunk_id"] for result in search(connection, question, mode=mode)]
             assert first == second, mode
+
+
+@needs_database
+def test_a_short_relevant_text_beats_a_long_repetitive_one():
+    short = "The bank must refund a late fee."
+    long = "The fee schedule of the branch lists many other unrelated items for general reading. " * 40
+    # Its own connection: the temporary table hides the real one here, and is dropped at the end.
+    with connect() as own_connection:
+        own_connection.execute(
+            """
+            CREATE TEMP TABLE chunks (
+                chunk_id text, para_ref text, status text, version_date date, text text,
+                search_vector tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED
+            ) ON COMMIT DROP
+            """
+        )
+        for chunk_id, text in (("a_long", long), ("b_short", short)):
+            own_connection.execute(
+                "INSERT INTO pg_temp.chunks VALUES (%s, %s, 'current', '2026-01-01', %s)", (chunk_id, chunk_id, text)
+            )
+        found = keyword_search(own_connection, "Can I get a refund of a late fee?")
+    assert [result["chunk_id"] for result in found] == ["b_short", "a_long"]
