@@ -24,7 +24,7 @@ needs_database = pytest.mark.skipif(
 
 SOURCE_FIELDS = {
     "chunk_id", "para_ref", "doc", "locator", "title", "section_heading", "version_date", "status",
-    "other_note", "applicability_note", "text", "whole_paragraph",
+    "other_note", "applicability_note", "complaints_received_from", "text", "whole_paragraph",
 }
 
 

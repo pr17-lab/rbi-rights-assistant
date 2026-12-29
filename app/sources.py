@@ -10,7 +10,7 @@ MAX_CHARACTERS = 10_000
 # The same fixed status filter as in search, so an old version is never mixed in.
 PARTS_QUERY = """
 SELECT chunk_id, para_ref, part, doc, locator, title, section_heading, version_date::text, status,
-       other_note, applicability_note, text
+       other_note, applicability_note, complaints_received_from::text, text
 FROM chunks
 WHERE status IN ('current', 'in_force_for_older_cases')
   AND para_ref = ANY(%s)
