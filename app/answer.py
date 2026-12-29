@@ -55,6 +55,11 @@ def format_source(label, source):
     ]
     if source["applicability_note"]:
         lines.append(f"Applies only to: {source['applicability_note']}")
+    elif source["complaints_received_from"]:
+        lines.append(
+            f"Applies only to: complaints received on or after {source['complaints_received_from']}. "
+            "Earlier complaints follow the 2021 scheme (RB-IOS 2026, clause 20(2))."
+        )
     lines.append(f"Text:\n{source['text']}")
     if source["other_note"]:
         lines.append(f"Note: {source['other_note']}")

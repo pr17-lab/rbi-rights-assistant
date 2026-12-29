@@ -26,6 +26,7 @@ def make_source(number, **changes):
         "status": "current",
         "other_note": None,
         "applicability_note": None,
+        "complaints_received_from": None,
         "text": f"{number}. Made-up rule {number}.",
         "whole_paragraph": True,
     }
@@ -155,6 +156,28 @@ def test_empty_notes_are_left_out_of_the_prompt():
     assert "Applies only to" not in prompt
     assert "Note:" not in prompt
     assert "None" not in prompt
+
+
+def applies_lines(source):
+    return [line for line in build_prompt(QUESTION, [source]).splitlines() if "Applies only to" in line]
+
+
+@pytest.mark.parametrize("date", ["2026-07-01", "2030-01-15"])
+def test_a_source_with_a_complaint_date_shows_the_scheme_date_line(date):
+    # The second date is made up: it shows that the date comes from the field.
+    assert applies_lines(make_source(1, complaints_received_from=date)) == [
+        f"Applies only to: complaints received on or after {date}. "
+        "Earlier complaints follow the 2021 scheme (RB-IOS 2026, clause 20(2))."
+    ]
+
+
+def test_a_source_with_its_own_note_shows_only_that_note():
+    source = make_source(1, applicability_note="older cases", complaints_received_from="2026-07-01")
+    assert applies_lines(source) == ["Applies only to: older cases"]
+
+
+def test_a_source_with_neither_field_shows_no_applies_line():
+    assert applies_lines(make_source(1)) == []
 
 
 def test_every_searchable_document_has_a_readable_name():
