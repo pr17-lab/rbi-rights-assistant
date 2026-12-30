@@ -11,6 +11,7 @@ from pydantic import BaseModel, StringConstraints
 
 from app.answer import LLMError, answer_question
 from app.complaint import COMPLAINT_PATH
+from app.memory import peak_mb
 from app.search import embed_question
 
 BUSY_MESSAGE = "Sorry, we can't answer right now. Please try again in a minute."
@@ -25,6 +26,7 @@ logger.addHandler(logging.StreamHandler())
 def warm_up():
     """Load the embedding model and use it once, so the first question does not wait."""
     embed_question("Hello")
+    logger.info("started peak_mb=%s", peak_mb())
 
 
 # The lifespan scope runs warm_up once at startup, not for each request.
@@ -56,17 +58,23 @@ def ask(body: Question):
     except (LLMError, ConnectionError) as error:
         # An LLMError's own message is safe to log, and shows the HTTP code.
         reason = f"LLMError: {error}" if isinstance(error, LLMError) else type(error).__name__
-        logger.info("status=error fail_reason=%s seconds=%.1f", reason, time.perf_counter() - started)
+        logger.info(
+            "status=error fail_reason=%s seconds=%.1f peak_mb=%s",
+            reason,
+            time.perf_counter() - started,
+            peak_mb(),
+        )
         raise HTTPException(status_code=503, detail=BUSY_MESSAGE) from None
 
     logger.info(
-        "status=%s fail_reason=%s instructions=%s input_tokens=%s output_tokens=%s seconds=%.1f",
+        "status=%s fail_reason=%s instructions=%s input_tokens=%s output_tokens=%s seconds=%.1f peak_mb=%s",
         result["status"],
         result["fail_reason"],
         result["instructions_version"],
         result["input_tokens"],
         result["output_tokens"],
         time.perf_counter() - started,
+        peak_mb(),
     )
     return {
         "status": "refused" if result["status"] == "failed" else result["status"],

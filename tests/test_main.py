@@ -43,6 +43,7 @@ def asked():
 def client(monkeypatch, asked):
     """The started app. answer_with(result) sets what the answer step returns or raises."""
     monkeypatch.setattr(main, "embed_question", lambda text: [0.0])
+    monkeypatch.setattr(main, "peak_mb", lambda: 301.5)
     with TestClient(main.app) as test_client:
 
         def answer_with(result):
@@ -84,6 +85,17 @@ def test_the_app_starts_and_is_healthy_without_a_database_or_key(monkeypatch):
             response = test_client.get("/health")
             assert (response.status_code, response.json()) == (200, {"status": "ok"})
     assert len(embedded) == 1
+
+
+def test_the_startup_line_is_logged_once_after_the_model_is_loaded(monkeypatch, caplog):
+    events = []
+    monkeypatch.setattr(main, "embed_question", lambda text: events.append("model loaded"))
+    monkeypatch.setattr(main, "peak_mb", lambda: events.append("peak read") or 301.5)
+    with caplog.at_level(logging.INFO), TestClient(main.app) as test_client:
+        test_client.get("/health")
+        test_client.get("/health")
+    assert log_lines(caplog) == ["started peak_mb=301.5"]
+    assert events == ["model loaded", "peak read"]
 
 
 # The question
@@ -170,6 +182,7 @@ def test_one_log_line_without_the_question_or_answer(client, caplog, result):
     assert "input_tokens=1234" in line
     assert "output_tokens=56" in line
     assert "seconds=" in line
+    assert "peak_mb=301.5" in line
     assert QUESTION not in caplog.text
     assert "Three weeks" not in caplog.text
 
@@ -182,5 +195,6 @@ def test_an_error_is_logged_in_one_line_without_the_question(client, caplog, err
     [line] = log_lines(caplog)
     assert "status=error" in line
     assert type(error).__name__ in line
+    assert "peak_mb=301.5" in line
     assert QUESTION not in caplog.text
     assert "SECRET" not in caplog.text
